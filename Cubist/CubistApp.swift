@@ -26,7 +26,9 @@ struct CubistApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .preferredColorScheme(.dark)
+                .accentColor(CubistTheme.accent)
         }
         .modelContainer(sharedModelContainer)
     }
