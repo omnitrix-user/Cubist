@@ -179,36 +179,31 @@ struct TrainView: View {
   private var gestureZone: some View {
     Color.clear
       .contentShape(Rectangle())
-      .onTapGesture {
-        handleGestureZoneTap()
-      }
-      .highPriorityGesture(holdGesture)
+      .gesture(unifiedGesture)
   }
 
-  private var holdGesture: some Gesture {
+  private var unifiedGesture: some Gesture {
     DragGesture(minimumDistance: 0)
       .onChanged { _ in
-        guard engine.state == .inspecting, !engine.isHolding else { return }
-        engine.handleTouchDown()
+        if engine.state == .inspecting, !engine.isHolding {
+          engine.handleTouchDown()
+        }
       }
       .onEnded { _ in
-        guard engine.state == .arming || engine.state == .armed else { return }
-        engine.handleTouchUp()
+        switch engine.state {
+        case .idle:
+          engine.startInspection()
+        case .arming, .armed:
+          engine.handleTouchUp()
+        case .running:
+          engine.handleTouchUp()
+        case .stopped:
+          engine.reset()
+          currentScramble = Scrambler.generate()
+        default:
+          break
+        }
       }
-  }
-
-  private func handleGestureZoneTap() {
-    switch engine.state {
-    case .idle:
-      engine.startInspection()
-    case .running:
-      engine.handleTouchUp()
-    case .stopped:
-      engine.reset()
-      currentScramble = Scrambler.generate()
-    default:
-      break
-    }
   }
 }
 
