@@ -50,6 +50,11 @@
 			path = "Cubist Watch App Watch App";
 			sourceTree = "<group>";
 		};
+		96F6A3E02FB8500000202E00 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,6 +80,7 @@
 			children = (
 				96F6A3B72FB8484800202E00 /* Cubist */,
 				96F6A3CA2FB84ACF00202E00 /* Cubist Watch App Watch App */,
+				96F6A3E02FB8500000202E00 /* Shared */,
 				96F6A3B62FB8484800202E00 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -107,6 +113,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				96F6A3B72FB8484800202E00 /* Cubist */,
+				96F6A3E02FB8500000202E00 /* Shared */,
 			);
 			name = Cubist;
 			packageProductDependencies = (
@@ -129,6 +136,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				96F6A3CA2FB84ACF00202E00 /* Cubist Watch App Watch App */,
+				96F6A3E02FB8500000202E00 /* Shared */,
 			);
 			name = "Cubist Watch App Watch App";
 			packageProductDependencies = (
@@ -423,6 +431,7 @@
 				INFOPLIST_FILE = "Cubist-Watch-App-Watch-App-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Cubist Watch App";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tracks your heart rate during solves to surface cognitive performance insights.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Records workout sessions to stream live heart rate during solves.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.ayush.cubist.Cubist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -459,6 +468,7 @@
 				INFOPLIST_FILE = "Cubist-Watch-App-Watch-App-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Cubist Watch App";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tracks your heart rate during solves to surface cognitive performance insights.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Records workout sessions to stream live heart rate during solves.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.ayush.cubist.Cubist;
 				LD_RUNPATH_SEARCH_PATHS = (

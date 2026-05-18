@@ -20,13 +20,41 @@ final class SessionManager: ObservableObject {
     @Published private(set) var currentSolveIndex = 0
     @Published private(set) var recentlyCompletedSession: Session?
 
+    var phoneConnectivityManager: PhoneConnectivityManager?
+
     private let modelContext: ModelContext
+    private var hrCancellable: AnyCancellable?
+    private var isInSolve = false
+    private var currentSolveHRTrace: [HRSnapshot] = []
+    private var ambientHRBuffer: [HRSnapshot] = []
 
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
     }
 
+    func bindConnectivity(_ manager: PhoneConnectivityManager) {
+        guard phoneConnectivityManager == nil else { return }
+        phoneConnectivityManager = manager
+        hrCancellable = manager.hrPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] snapshot in
+                self?.appendHR(snapshot)
+            }
+    }
+
+    func setInSolve(_ flag: Bool) {
+        isInSolve = flag
+    }
+
+    func resetCurrentSolveTrace() {
+        currentSolveHRTrace = []
+    }
+
     func startSession(type: SessionType, restingHR: Int? = nil) {
+        ambientHRBuffer = []
+        currentSolveHRTrace = []
+        isInSolve = false
+
         let session = Session(
             type: type,
             startedAt: .now,
@@ -36,6 +64,7 @@ final class SessionManager: ObservableObject {
         saveContext()
         activeSession = session
         currentSolveIndex = 0
+        phoneConnectivityManager?.sendSessionStart()
     }
 
     func commitSolve(
@@ -47,6 +76,9 @@ final class SessionManager: ObservableObject {
     ) {
         guard let session = activeSession else { return }
 
+        let trace = currentSolveHRTrace
+        resetCurrentSolveTrace()
+
         let endedAt = Date.now
         let solve = Solve(
             session: session,
@@ -57,12 +89,14 @@ final class SessionManager: ObservableObject {
             rawTime: rawTime,
             penalty: penalty,
             inspectionTime: inspectionTime,
-            hrTrace: hrTrace
+            hrTrace: trace
         )
         modelContext.insert(solve)
         session.solves.append(solve)
         currentSolveIndex += 1
         saveContext()
+
+        _ = hrTrace
 
         if session.type == .mockComp, currentSolveIndex == 5 {
             endSession()
@@ -75,11 +109,15 @@ final class SessionManager: ObservableObject {
             discardActiveSession()
             return
         }
+        session.ambientHRSamples = ambientHRBuffer
+        ambientHRBuffer = []
         session.endedAt = .now
         saveContext()
         recentlyCompletedSession = session
         activeSession = nil
         currentSolveIndex = 0
+        isInSolve = false
+        phoneConnectivityManager?.sendSessionEnd()
     }
 
     func discardActiveSession() {
@@ -88,10 +126,22 @@ final class SessionManager: ObservableObject {
         saveContext()
         activeSession = nil
         currentSolveIndex = 0
+        isInSolve = false
+        ambientHRBuffer = []
+        currentSolveHRTrace = []
+        phoneConnectivityManager?.sendSessionEnd()
     }
 
     func dismissSummary() {
         recentlyCompletedSession = nil
+    }
+
+    private func appendHR(_ snapshot: HRSnapshot) {
+        if isInSolve {
+            currentSolveHRTrace.append(snapshot)
+        } else {
+            ambientHRBuffer.append(snapshot)
+        }
     }
 
     private func saveContext() {

@@ -8,6 +8,7 @@ import SwiftUI
 
 struct TrainView: View {
     @EnvironmentObject private var sessionManager: SessionManager
+    @EnvironmentObject private var connectivityManager: PhoneConnectivityManager
     @Query(sort: \Session.startedAt, order: .reverse) private var allSessions: [Session]
 
     @StateObject private var engine = TimerEngine()
@@ -38,9 +39,16 @@ struct TrainView: View {
             }
         }
         .onChange(of: engine.state) { _, newState in
-            if newState == .stopped {
+            switch newState {
+            case .running:
+                sessionManager.resetCurrentSolveTrace()
+                sessionManager.setInSolve(true)
+            case .stopped:
                 lastEffectiveTime = engine.effectiveTime
                 manualPenalty = .none
+                sessionManager.setInSolve(false)
+            default:
+                break
             }
         }
     }
@@ -171,6 +179,7 @@ struct TrainView: View {
             }
         }
         .onAppear {
+            sessionManager.bindConnectivity(connectivityManager)
             if currentScramble.isEmpty {
                 currentScramble = Scrambler.generate()
             }
@@ -190,7 +199,7 @@ struct TrainView: View {
                     .font(CubistTypography.caption)
                     .foregroundStyle(CubistTheme.textSecondary)
 
-                Spacer()
+                liveHRReadout
 
                 Button("End") {
                     sessionManager.endSession()
@@ -204,6 +213,28 @@ struct TrainView: View {
         .padding(.horizontal, CubistSpacing.m)
         .padding(.top, CubistSpacing.m)
         .padding(.bottom, CubistSpacing.xs)
+    }
+
+    private var liveHRReadout: some View {
+        Group {
+            if let bpm = connectivityManager.lastReceivedHR,
+               let receivedAt = connectivityManager.lastReceivedAt,
+               Date().timeIntervalSince(receivedAt) < 5
+            {
+                HStack(spacing: 4) {
+                    Image(systemName: "heart.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Color.red.opacity(0.85))
+                    Text("\(bpm)")
+                        .font(CubistTypography.caption)
+                        .foregroundStyle(CubistTheme.textPrimary)
+                }
+            } else {
+                Text("♥ —")
+                    .font(CubistTypography.caption)
+                    .foregroundStyle(CubistTheme.textTertiary)
+            }
+        }
     }
 
     private func solveCounterLabel(for session: Session) -> String {
@@ -275,8 +306,7 @@ struct TrainView: View {
       rawTime: engine.finalSolveTime ?? 0,
       scramble: currentScramble,
       penalty: finalPenalty,
-      inspectionTime: engine.inspectionElapsed,
-      hrTrace: []
+      inspectionTime: engine.inspectionElapsed
     )
     manualPenalty = .none
     engine.reset()
@@ -469,4 +499,5 @@ struct TrainView: View {
         .preferredColorScheme(.dark)
         .modelContainer(container)
         .environmentObject(SessionManager(modelContext: ModelContext(container)))
+        .environmentObject(PhoneConnectivityManager())
 }

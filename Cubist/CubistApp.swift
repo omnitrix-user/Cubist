@@ -12,6 +12,7 @@ import SwiftData
 struct CubistApp: App {
     let sharedModelContainer: ModelContainer
     @StateObject private var sessionManager: SessionManager
+    @StateObject private var connectivityManager: PhoneConnectivityManager
 
     init() {
         let schema = Schema([
@@ -26,6 +27,7 @@ struct CubistApp: App {
             _sessionManager = StateObject(
                 wrappedValue: SessionManager(modelContext: ModelContext(container))
             )
+            _connectivityManager = StateObject(wrappedValue: PhoneConnectivityManager())
         } catch {
             fatalError("Could not create ModelContainer: \(error)")
         }
@@ -37,6 +39,7 @@ struct CubistApp: App {
                 .preferredColorScheme(.dark)
                 .accentColor(CubistTheme.accent)
                 .environmentObject(sessionManager)
+                .environmentObject(connectivityManager)
         }
         .modelContainer(sharedModelContainer)
     }
