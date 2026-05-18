@@ -3,46 +3,285 @@
 //  Cubist
 //
 
+import SwiftData
 import SwiftUI
 
 struct TrainView: View {
+    @EnvironmentObject private var sessionManager: SessionManager
+    @Query(sort: \Session.startedAt, order: .reverse) private var allSessions: [Session]
+
     @StateObject private var engine = TimerEngine()
     @State private var currentScramble = ""
     @State private var lastEffectiveTime: TimeInterval?
+    @State private var manualPenalty: Penalty = .none
 
     var body: some View {
         NavigationStack {
-            GeometryReader { geometry in
-                ZStack(alignment: .top) {
-                    VStack(spacing: 0) {
-                        scrambleSection
-                        Spacer(minLength: CubistSpacing.m)
-                        timeSection
-                        Spacer(minLength: CubistSpacing.m)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    VStack(spacing: 0) {
-                        Spacer()
-                        gestureZone
-                            .frame(height: geometry.size.height * 0.6)
-                    }
+            Group {
+                if sessionManager.activeSession != nil {
+                    activeSessionTimerView
+                } else {
+                    sessionPickerView
                 }
-                .background(CubistTheme.background)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(CubistTheme.background)
             .navigationBarHidden(true)
         }
+        .sheet(item: summarySheetBinding) { session in
+            SessionSummaryView(session: session)
+                .environmentObject(sessionManager)
+        }
         .onAppear {
-            if currentScramble.isEmpty {
+            if sessionManager.activeSession != nil, currentScramble.isEmpty {
                 currentScramble = Scrambler.generate()
             }
         }
         .onChange(of: engine.state) { _, newState in
             if newState == .stopped {
                 lastEffectiveTime = engine.effectiveTime
+                manualPenalty = .none
             }
         }
     }
+
+    private var summarySheetBinding: Binding<Session?> {
+        Binding(
+            get: { sessionManager.recentlyCompletedSession },
+            set: { newValue in
+                if newValue == nil {
+                    sessionManager.dismissSummary()
+                }
+            }
+        )
+    }
+
+    // MARK: - State A: Session picker
+
+    private var sessionPickerView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: CubistSpacing.m) {
+                Text("Train")
+                    .font(CubistTypography.displayMedium)
+                    .foregroundStyle(CubistTheme.textPrimary)
+
+                Text("Pick a session to begin.")
+                    .font(CubistTypography.body)
+                    .foregroundStyle(CubistTheme.textSecondary)
+
+                sessionTypeCard(type: .pbAttempt) {
+                    sessionManager.startSession(type: .pbAttempt)
+                }
+
+                sessionTypeCard(type: .mockComp) {
+                    sessionManager.startSession(type: .mockComp)
+                }
+
+                if !recentCompletedSessions.isEmpty {
+                    Text("RECENT")
+                        .cubistCaption()
+                        .foregroundStyle(CubistTheme.textTertiary)
+                        .padding(.top, CubistSpacing.s)
+
+                    ForEach(recentCompletedSessions) { session in
+                        recentSessionRow(session)
+                    }
+                }
+            }
+            .padding(.horizontal, CubistSpacing.xl)
+            .padding(.top, CubistSpacing.m)
+            .padding(.bottom, CubistSpacing.xxl)
+        }
+    }
+
+    private var recentCompletedSessions: [Session] {
+        Array(
+            allSessions
+                .filter { $0.endedAt != nil }
+                .prefix(2)
+        )
+    }
+
+    private func sessionTypeCard(type: SessionType, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: CubistSpacing.s) {
+                Text(type.displayName)
+                    .font(CubistTypography.displaySmall)
+                    .foregroundStyle(CubistTheme.accent)
+
+                Text(type.intent)
+                    .font(CubistTypography.body)
+                    .foregroundStyle(CubistTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cubistCard()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func recentSessionRow(_ session: Session) -> some View {
+        HStack {
+            Text(session.type.displayName)
+                .font(CubistTypography.bodyLarge)
+                .foregroundStyle(CubistTheme.textPrimary)
+
+            Spacer()
+
+            Text(session.startedAt, format: .relative(presentation: .named))
+                .font(CubistTypography.caption)
+                .foregroundStyle(CubistTheme.textSecondary)
+
+            Text(bestTimeLabel(for: session))
+                .font(CubistTypography.mono)
+                .foregroundStyle(CubistTheme.accent)
+        }
+        .padding(.vertical, CubistSpacing.xs)
+    }
+
+    private func bestTimeLabel(for session: Session) -> String {
+        guard let best = session.best else { return "—" }
+        return TimerEngine.format(best)
+    }
+
+    // MARK: - State B: Active session timer
+
+    private var activeSessionTimerView: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .top) {
+                VStack(spacing: 0) {
+                    sessionHeaderBar
+                    scrambleSection
+                    Spacer(minLength: CubistSpacing.m)
+                    timeSection
+                    if engine.state == .stopped {
+                        solveActionButtons
+                            .padding(.horizontal, CubistSpacing.m)
+                            .padding(.bottom, CubistSpacing.s)
+                    }
+                    Spacer(minLength: CubistSpacing.m)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                VStack(spacing: 0) {
+                    Spacer()
+                    gestureZone
+                        .frame(height: geometry.size.height * 0.6)
+                }
+            }
+        }
+        .onAppear {
+            if currentScramble.isEmpty {
+                currentScramble = Scrambler.generate()
+            }
+        }
+    }
+
+    private var sessionHeaderBar: some View {
+        HStack {
+            if let session = sessionManager.activeSession {
+                Text(session.type.displayName)
+                    .cubistCaption()
+                    .foregroundStyle(CubistTheme.accent)
+
+                Spacer()
+
+                Text(solveCounterLabel(for: session))
+                    .font(CubistTypography.caption)
+                    .foregroundStyle(CubistTheme.textSecondary)
+
+                Spacer()
+
+                Button("End") {
+                    sessionManager.endSession()
+                    engine.reset()
+                    manualPenalty = .none
+                }
+                .font(CubistTypography.caption)
+                .foregroundStyle(CubistTheme.textSecondary)
+            }
+        }
+        .padding(.horizontal, CubistSpacing.m)
+        .padding(.top, CubistSpacing.m)
+        .padding(.bottom, CubistSpacing.xs)
+    }
+
+    private func solveCounterLabel(for session: Session) -> String {
+        let index = sessionManager.currentSolveIndex + 1
+        switch session.type {
+        case .pbAttempt:
+            return "Solve \(index)"
+        case .mockComp:
+            return "\(index) / 5"
+        }
+    }
+
+  private var solveActionButtons: some View {
+    HStack(spacing: CubistSpacing.s) {
+      penaltyPill(
+        title: "+2",
+        isActive: manualPenalty == .plusTwo,
+        activeFill: CubistTheme.accent
+      ) {
+        manualPenalty = manualPenalty == .plusTwo ? .none : .plusTwo
+      }
+
+      penaltyPill(
+        title: "DNF",
+        isActive: manualPenalty == .dnf,
+        activeFill: Color.red.opacity(0.85)
+      ) {
+        manualPenalty = manualPenalty == .dnf ? .none : .dnf
+      }
+
+      Button(action: commitSolveAndContinue) {
+        Text("Next")
+          .font(CubistTypography.caption)
+          .foregroundStyle(CubistTheme.background)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, CubistSpacing.s)
+          .background(CubistTheme.accent, in: Capsule())
+      }
+      .buttonStyle(.plain)
+    }
+  }
+
+  private func penaltyPill(
+    title: String,
+    isActive: Bool,
+    activeFill: Color,
+    action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      Text(title)
+        .font(CubistTypography.caption)
+        .foregroundStyle(isActive ? CubistTheme.background : CubistTheme.textSecondary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, CubistSpacing.s)
+        .background(
+          isActive ? activeFill : CubistTheme.surface,
+          in: Capsule()
+        )
+    }
+    .buttonStyle(.plain)
+  }
+
+  private func commitSolveAndContinue() {
+    let finalPenalty = combinedPenalty(
+      inspection: engine.inspectionPenalty,
+      manual: manualPenalty
+    )
+    sessionManager.commitSolve(
+      rawTime: engine.finalSolveTime ?? 0,
+      scramble: currentScramble,
+      penalty: finalPenalty,
+      inspectionTime: engine.inspectionElapsed,
+      hrTrace: []
+    )
+    manualPenalty = .none
+    engine.reset()
+    currentScramble = Scrambler.generate()
+  }
 
     // MARK: - Scramble
 
@@ -60,7 +299,6 @@ struct TrainView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, CubistSpacing.m)
-        .padding(.top, CubistSpacing.m)
         .contentShape(Rectangle())
         .onTapGesture {
             guard engine.state == .idle else { return }
@@ -109,16 +347,22 @@ struct TrainView: View {
 
     @ViewBuilder
     private var stoppedPenaltyHint: some View {
-        if engine.state == .stopped, engine.inspectionPenalty != .none {
-            Text(engine.inspectionPenalty == .dnf ? "DNF" : "+2")
-                .font(CubistTypography.caption)
-                .tracking(CubistTypography.captionTracking)
-                .textCase(.uppercase)
-                .foregroundStyle(
-                    engine.inspectionPenalty == .dnf
-                        ? Color.red.opacity(0.9)
-                        : CubistTheme.accent
-                )
+        if engine.state == .stopped {
+            let displayPenalty = combinedPenalty(
+                inspection: engine.inspectionPenalty,
+                manual: manualPenalty
+            )
+            if displayPenalty != .none {
+                Text(displayPenalty == .dnf ? "DNF" : "+2")
+                    .font(CubistTypography.caption)
+                    .tracking(CubistTypography.captionTracking)
+                    .textCase(.uppercase)
+                    .foregroundStyle(
+                        displayPenalty == .dnf
+                            ? Color.red.opacity(0.9)
+                            : CubistTheme.accent
+                    )
+            }
         }
     }
 
@@ -136,13 +380,24 @@ struct TrainView: View {
     case .running:
       return TimerEngine.format(engine.displayTime)
     case .stopped:
-      if engine.inspectionPenalty == .dnf {
-        return "DNF"
-      }
-      if let effective = engine.effectiveTime {
-        return TimerEngine.format(effective)
-      }
-      return "DNF"
+      guard let display = stoppedDisplayTime else { return "DNF" }
+      return TimerEngine.format(display)
+    }
+  }
+
+  private var stoppedDisplayTime: TimeInterval? {
+    let penalty = combinedPenalty(
+      inspection: engine.inspectionPenalty,
+      manual: manualPenalty
+    )
+    guard let raw = engine.finalSolveTime else { return nil }
+    switch penalty {
+    case .dnf:
+      return nil
+    case .plusTwo:
+      return raw + 2
+    case .none:
+      return raw
     }
   }
 
@@ -170,7 +425,7 @@ struct TrainView: View {
     case .running:
       "Tap to stop"
     case .stopped:
-      "Tap for next scramble"
+      "Set penalty, then tap Next"
     }
   }
 
@@ -197,9 +452,6 @@ struct TrainView: View {
           engine.handleTouchUp()
         case .running:
           engine.handleTouchUp()
-        case .stopped:
-          engine.reset()
-          currentScramble = Scrambler.generate()
         default:
           break
         }
@@ -207,7 +459,13 @@ struct TrainView: View {
   }
 }
 
-#Preview {
-    TrainView()
+#Preview("Picker") {
+    let container = try! ModelContainer(
+        for: Session.self, Solve.self,
+        configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+    )
+    return TrainView()
         .preferredColorScheme(.dark)
+        .modelContainer(container)
+        .environmentObject(SessionManager(modelContext: ModelContext(container)))
 }
