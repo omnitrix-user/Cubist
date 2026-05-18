@@ -97,7 +97,7 @@ struct TrainView: View {
     private var recentCompletedSessions: [Session] {
         Array(
             allSessions
-                .filter { $0.endedAt != nil }
+                .filter { $0.endedAt != nil && !$0.solves.isEmpty }
                 .prefix(2)
         )
     }
@@ -431,11 +431,12 @@ struct TrainView: View {
 
   // MARK: - Gesture zone
 
-  private var gestureZone: some View {
-    Color.clear
-      .contentShape(Rectangle())
-      .gesture(unifiedGesture)
-  }
+    private var gestureZone: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .gesture(unifiedGesture)
+            .allowsHitTesting(engine.state != .stopped)
+    }
 
   private var unifiedGesture: some Gesture {
     DragGesture(minimumDistance: 0)

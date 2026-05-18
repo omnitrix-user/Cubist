@@ -7,6 +7,7 @@ import SwiftData
 import SwiftUI
 
 struct HistoryView: View {
+    @Environment(\.modelContext) private var modelContext
     @Query(sort: \Session.startedAt, order: .reverse) private var sessions: [Session]
 
     private var completedSessions: [Session] {
@@ -31,27 +32,47 @@ struct HistoryView: View {
     }
 
     private var sessionList: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: CubistSpacing.m) {
-                Text("History")
-                    .font(CubistTypography.displayMedium)
-                    .foregroundStyle(CubistTheme.textPrimary)
+        VStack(alignment: .leading, spacing: CubistSpacing.m) {
+            Text("History")
+                .font(CubistTypography.displayMedium)
+                .foregroundStyle(CubistTheme.textPrimary)
 
-                VStack(spacing: 0) {
-                    ForEach(completedSessions) { session in
-                        NavigationLink {
-                            SessionDetailView(session: session)
+            List {
+                ForEach(completedSessions) { session in
+                    NavigationLink {
+                        SessionDetailView(session: session)
+                    } label: {
+                        sessionRow(session)
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: CubistSpacing.s,
+                            leading: CubistSpacing.m,
+                            bottom: CubistSpacing.s,
+                            trailing: CubistSpacing.m
+                        )
+                    )
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            modelContext.delete(session)
+                            try? modelContext.save()
                         } label: {
-                            sessionRow(session)
+                            Label("Delete", systemImage: "trash")
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
-            .padding(.horizontal, CubistSpacing.m)
-            .padding(.top, CubistSpacing.m)
-            .padding(.bottom, CubistSpacing.xxl)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(CubistTheme.background)
+            .frame(maxHeight: .infinity)
         }
+        .padding(.horizontal, CubistSpacing.m)
+        .padding(.top, CubistSpacing.m)
+        .padding(.bottom, CubistSpacing.xxl)
     }
 
     private var emptyState: some View {
@@ -88,7 +109,6 @@ struct HistoryView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(CubistTheme.textTertiary)
         }
-        .padding(.vertical, CubistSpacing.m)
         .contentShape(Rectangle())
     }
 

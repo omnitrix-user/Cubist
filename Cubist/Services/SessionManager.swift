@@ -71,6 +71,10 @@ final class SessionManager: ObservableObject {
 
     func endSession() {
         guard let session = activeSession else { return }
+        if session.solves.isEmpty {
+            discardActiveSession()
+            return
+        }
         session.endedAt = .now
         saveContext()
         recentlyCompletedSession = session
