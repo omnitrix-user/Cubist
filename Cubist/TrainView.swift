@@ -446,7 +446,7 @@ struct TrainView: View {
     switch engine.state {
     case .idle:
       "Tap to start inspection"
-    case .inspecting:
+            case .inspecting:
       "Hold to arm"
     case .arming:
       "Hold..."
